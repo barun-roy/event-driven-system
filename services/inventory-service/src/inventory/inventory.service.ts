@@ -2,6 +2,7 @@ import { Injectable, Logger } from "@nestjs/common";
 import { InjectRepository } from "@nestjs/typeorm";
 import { Repository, DataSource } from "typeorm";
 import { Inventory } from "./inventory.entity";
+import { CreateInventoryDto } from "./dto/inventory.dto";
 
 @Injectable()
 export class InventoryService {
@@ -35,5 +36,21 @@ export class InventoryService {
 
       this.logger.log(`Stock updated: ${productId} → remaining ${item.stock}`);
     });
+  }
+
+  async addInventory(inventory: CreateInventoryDto) {
+    try {
+      console.log('inventory------->',inventory)
+      //create inventory
+      const newInventory = this.inventoryRepo.create({
+        ...inventory,
+      });
+      //save inventory
+      const savedInventory = await this.inventoryRepo.save(newInventory);
+      return savedInventory;
+    } catch (error) {
+      console.log("inventory error", error);
+      throw new Error("Something went wrong when adding new inventory");
+    }
   }
 }

@@ -35,7 +35,9 @@ export class PaymentConsumer implements OnModuleInit {
     });
     await consumer.subscribe({ topic: "payment" });
 
-    this.logger.log("Listening to order and payment events for payment service...");
+    this.logger.log(
+      "Listening to order and payment events for payment service...",
+    );
 
     await consumer.run({
       eachMessage: async ({ topic, message }) => {
@@ -58,7 +60,8 @@ export class PaymentConsumer implements OnModuleInit {
           }
 
           if (topic === "order" && event.type === "created") {
-            await this.handleWithRetry(event);
+            console.log("event-payment-consumer", event);
+            await this.handleWithRetry(event.order);
           }
         } catch (error) {
           this.logger.error("Failed to process message", error);
