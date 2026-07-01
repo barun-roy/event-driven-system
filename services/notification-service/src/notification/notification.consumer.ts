@@ -24,48 +24,50 @@ export class NotificationConsumer implements OnModuleInit {
   async onModuleInit() {
     await this.consumer.connect();
 
-    await this.consumer.subscribe({ topic: "payment.success" });
-    await this.consumer.subscribe({ topic: "payment.failed" });
-    await this.consumer.subscribe({ topic: "order.confirmed" });
-    await this.consumer.subscribe({ topic: "order.cancelled" });
+    await this.consumer.subscribe({ topic: "payment" });
+    await this.consumer.subscribe({ topic: "order" });
 
-    this.logger.log("Listening to payment events from notification service");
+    this.logger.log("Listening to payment and order topics from notification service");
 
     await this.consumer.run({
       eachMessage: async ({ topic, message }) => {
         const raw = message.value?.toString() || "{}";
-        const data: NotificationEvent = JSON.parse(raw);
+        const event: any = JSON.parse(raw);
 
-        if (topic === "payment.success") {
-          await this.emailService.sendEmail(
-            "boron.roy@gmail.com",
-            "Payment Successful",
-            `Payment for order ${data.orderId} completed successfully`,
-          );
+        if (topic === "payment") {
+          if (event.type === "success") {
+            await this.emailService.sendEmail(
+              "boron.roy@gmail.com",
+              "Payment Successful",
+              `Payment for order ${event.orderId} completed successfully`,
+            );
+          }
+
+          if (event.type === "failed") {
+            await this.emailService.sendEmail(
+              "boron.roy@gmail.com",
+              "Payment Failed",
+              `Payment for order ${event.orderId} failed`,
+            );
+          }
         }
 
-        if (topic === "payment.failed") {
-          await this.emailService.sendEmail(
-            "boron.roy@gmail.com",
-            "Payment Failed",
-            `Payment for order ${data.orderId} failed`,
-          );
-        }
+        if (topic === "order") {
+          if (event.type === "confirmed") {
+            await this.emailService.sendEmail(
+              "boron.roy@gmail.com",
+              "Order Confirmed",
+              `Your order ${event.orderId} is confirmed!`,
+            );
+          }
 
-        if (topic === "order.confirmed") {
-          await this.emailService.sendEmail(
-            "boron.roy@gmail.com",
-            "Order Confirmed",
-            `Your order ${data.orderId} is confirmed!`,
-          );
-        }
-
-        if (topic === "order.cancelled") {
-          await this.emailService.sendEmail(
-            "boron.roy@gmail.com",
-            "Order Cancelled",
-            `Order ${data.orderId} was cancelled and refunded`,
-          );
+          if (event.type === "cancelled") {
+            await this.emailService.sendEmail(
+              "boron.roy@gmail.com",
+              "Order Cancelled",
+              `Order ${event.orderId} was cancelled and refunded`,
+            );
+          }
         }
       },
     });

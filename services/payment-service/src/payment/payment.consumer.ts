@@ -30,33 +30,35 @@ export class PaymentConsumer implements OnModuleInit {
     const consumer = this.kafkaService.getConsumer();
 
     await consumer.subscribe({
-      topic: "order.created",
+      topic: "order",
       fromBeginning: true,
     });
-    await consumer.subscribe({ topic: "payment.refund" });
+    await consumer.subscribe({ topic: "payment" });
 
-    this.logger.log("Listening to topic: order.created");
+    this.logger.log("Listening to order and payment events for payment service...");
 
     await consumer.run({
       eachMessage: async ({ topic, message }) => {
         try {
           const raw = message.value?.toString() || "{}";
-          const data: OrderCreatedEvent = JSON.parse(raw);
+          const event: any = JSON.parse(raw);
 
-          this.logger.log(`Received order event: ${raw}`);
+          this.logger.log(`Received ${topic}:${event.type}: ${raw}`);
 
-          if (topic === "payment.refund") {
-            const refundData = JSON.parse(raw);
-
-            this.logger.log(`Refunding payment for ${refundData.orderId}`);
+          if (topic === "payment" && event.type === "refund") {
+            this.logger.log(`Refunding payment for ${event.orderId}`);
 
             await new Promise((res) => setTimeout(res, 1000));
 
-            await this.kafkaService.sendEvent("payment.refunded", {
-              orderId: refundData.orderId,
+            await this.kafkaService.sendEvent("payment", {
+              type: "refunded",
+              orderId: event.orderId,
             });
-          } else {
-            await this.handleWithRetry(data);
+            return;
+          }
+
+          if (topic === "order" && event.type === "created") {
+            await this.handleWithRetry(event);
           }
         } catch (error) {
           this.logger.error("Failed to process message", error);
@@ -89,7 +91,10 @@ export class PaymentConsumer implements OnModuleInit {
       status: "FAILED",
     };
 
-    await this.kafkaService.sendEvent("payment.failed", event);
+    await this.kafkaService.sendEvent("payment", {
+      type: "failed",
+      ...event,
+    });
   }
 
   // main logic
@@ -114,7 +119,10 @@ export class PaymentConsumer implements OnModuleInit {
       quantity: order.quantity,
     };
 
-    await this.kafkaService.sendEvent("payment.success", event);
+    await this.kafkaService.sendEvent("payment", {
+      type: "success",
+      ...event,
+    });
   }
 
   private async delay(ms: number) {

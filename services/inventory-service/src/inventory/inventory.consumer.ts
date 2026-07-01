@@ -26,25 +26,27 @@ export class InventoryConsumer implements OnModuleInit {
   async onModuleInit() {
     const consumer = this.kafkaService.getConsumer();
 
-    await consumer.subscribe({
-      topic: "payment.success",
-    });
+    await consumer.subscribe({ topic: "payment" });
 
-    this.logger.log("Listening to payment.success for inventory");
+    this.logger.log("Listening to payment topic for inventory");
 
     await consumer.run({
-      eachMessage: async ({ message }) => {
+      eachMessage: async ({ topic, message }) => {
         try {
           const raw = message.value?.toString() || "{}";
-          const data: PaymentEvent = JSON.parse(raw);
+          const event: any = JSON.parse(raw);
 
-          if (!data.productId || !data.quantity) {
+          if (event.type !== "success") {
+            return;
+          }
+
+          if (!event.productId || !event.quantity) {
             this.logger.error("Invalid payment event payload");
             return;
           }
 
           // global idempotency
-          const eventId = `${data.orderId}-INVENTORY_PROCESS`;
+          const eventId = `${event.orderId}-INVENTORY_PROCESS`;
 
           const exists = await this.processedRepo.findOne({
             where: { eventId },
@@ -63,9 +65,10 @@ export class InventoryConsumer implements OnModuleInit {
             // mark processed BEFORE emitting (important)
             await this.processedRepo.save({ eventId });
 
-            await this.kafkaService.sendEvent("inventory.failed", {
-              orderId: data.orderId,
-              productId: data.productId,
+            await this.kafkaService.sendEvent("inventory", {
+              type: "failed",
+              orderId: event.orderId,
+              productId: event.productId,
             });
 
             return;
@@ -73,15 +76,16 @@ export class InventoryConsumer implements OnModuleInit {
 
           //IMPORTANT: ensure these fields exist in event
           await this.inventoryService.decreaseStock(
-            data.productId,
-            data.quantity,
+            event.productId,
+            event.quantity,
           );
           await this.processedRepo.save({ eventId });
           //NEW EVENT
-          await this.kafkaService.sendEvent("inventory.updated", {
-            orderId: data.orderId,
-            productId: data.productId,
-            quantity: data.quantity,
+          await this.kafkaService.sendEvent("inventory", {
+            type: "updated",
+            orderId: event.orderId,
+            productId: event.productId,
+            quantity: event.quantity,
           });
           this.logger.log(`Inventory updated event emitted`);
         } catch (err) {

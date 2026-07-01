@@ -27,8 +27,11 @@ export class OrdersService {
 
     //Save event to outbox (NOT Kafka directly)
     await this.outboxRepo.save({
-      topic: "order.created",
-      payload: savedOrder,
+      topic: "order",
+      payload: {
+        type: "created",
+        order: savedOrder,
+      },
     });
 
     this.logger.log("Order saved + event stored in outbox");

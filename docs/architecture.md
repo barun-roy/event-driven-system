@@ -14,38 +14,37 @@ This is an event-driven microservices architecture where services communicate as
 
 ### Order Service (Port 3001)
 - Manages order lifecycle (create, update, cancel)
-- Publishes `order.created` events
-- Listens to `payment.processed` and `inventory.updated` events
-- Emits `order.confirmed` when all conditions are met
+- Publishes events to the `order` topic
+- Listens to `payment` and `inventory` topics
+- Emits `order` topic events with type `confirmed` and `cancelled`
 
 ### Payment Service (Port 3002)
 - Processes payment transactions
 - Validates payment information
-- Publishes `payment.processed` events
-- Handles payment failures and retries
+- Publishes events to the `payment` topic
+- Handles payment failures, refunds, and retries
 
 ### Inventory Service (Port 3004)
 - Manages product inventory
 - Reserves inventory for orders
-- Publishes `inventory.updated` events
-- Handles backorders and stock notifications
+- Publishes events to the `inventory` topic
+- Handles stock updates and failures
 
 ### Notification Service (Port 3003)
-- Consumes all events
-- Sends notifications (email, SMS, push)
-- Publishes to `notification.send` topic
+- Consumes events from `payment` and `order` topics
+- Sends email notifications for payment and order state changes
 
 ## Data Flow Example: Order Creation
 
 ```
 1. Client → API Gateway (POST /orders)
 2. Order Service receives request → Creates order (PENDING state)
-3. Order Service publishes "order.created" event
+3. Order Service publishes an `order` topic event with type `created`
 4. Payment Service subscribes → Processes payment
-5. Payment Service publishes "payment.processed" event
+5. Payment Service publishes a `payment` topic event with type `success` or `failed`
 6. Inventory Service subscribes → Reserves inventory
-7. Inventory Service publishes "inventory.updated" event
-8. Order Service subscribes → Updates order to CONFIRMED
+7. Inventory Service publishes an `inventory` topic event with type `updated` or `failed`
+8. Order Service subscribes → Updates order to CONFIRMED and publishes an `order` topic event with type `confirmed`
 9. Notification Service subscribes → Sends confirmation email to customer
 ```
 
@@ -53,11 +52,9 @@ This is an event-driven microservices architecture where services communicate as
 
 | Topic | Producer | Consumer | Purpose |
 |-------|----------|----------|---------|
-| order.created | Order Service | Payment, Inventory, Notification | New order submitted |
-| order.confirmed | Order Service | Payment, Notification | Order confirmed |
-| payment.processed | Payment Service | Order, Notification | Payment completed |
-| inventory.updated | Inventory Service | Order, Notification | Inventory changed |
-| notification.send | Notification Service | External | Send to customers |
+| order | Order Service | Payment, Notification, Order Service | Order lifecycle events (`created`, `confirmed`, `cancelled`) |
+| payment | Payment Service, Order Service | Inventory, Order Service, Notification | Payment lifecycle events (`success`, `failed`, `refunded`, `refund`) |
+| inventory | Inventory Service | Order Service, Notification | Inventory lifecycle events (`updated`, `failed`) |
 
 ## Technology Stack
 

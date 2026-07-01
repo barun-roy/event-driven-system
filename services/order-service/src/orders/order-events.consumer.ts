@@ -43,42 +43,42 @@ export class OrderEventsConsumer implements OnModuleInit {
 
     await this.consumer.connect();
 
-    await this.consumer.subscribe({ topic: "payment.success" });
-    await this.consumer.subscribe({ topic: "payment.failed" });
-    await this.consumer.subscribe({ topic: "inventory.updated" });
-    await this.consumer.subscribe({ topic: "inventory.failed" });
-    await this.consumer.subscribe({ topic: "payment.refunded" });
+    await this.consumer.subscribe({ topic: "payment" });
+    await this.consumer.subscribe({ topic: "inventory" });
 
-    this.logger.log("Listening to order-related events...");
+    this.logger.log("Listening to payment and inventory events for orders...");
 
     await this.consumer.run({
       eachMessage: async ({ topic, message }) => {
         try {
           const raw = message.value?.toString() || "{}";
+          const event: any = JSON.parse(raw);
+          const eventType = event.type;
 
-          this.logger.log(`Received ${topic}: ${raw}`);
+          this.logger.log(`Received ${topic}:${eventType}: ${raw}`);
 
-          if (topic === "payment.success") {
-            const data: PaymentEvent = JSON.parse(raw);
-            await this.updateOrderStatus(data, "PAYMENT_COMPLETED");
+          if (topic === "payment") {
+            if (eventType === "success") {
+              await this.updateOrderStatus(event, "PAYMENT_COMPLETED");
+            }
+
+            if (eventType === "failed") {
+              await this.updateOrderStatus(event, "FAILED");
+            }
+
+            if (eventType === "refunded") {
+              await this.handlePaymentRefunded(event);
+            }
           }
 
-          if (topic === "payment.failed") {
-            const data: PaymentEvent = JSON.parse(raw);
-            await this.updateOrderStatus(data, "FAILED");
-          }
+          if (topic === "inventory") {
+            if (eventType === "updated") {
+              await this.handleInventoryUpdated(event);
+            }
 
-          if (topic === "inventory.updated") {
-            const inventoryData: InventoryEvent = JSON.parse(raw);
-            await this.handleInventoryUpdated(inventoryData);
-          }
-          if (topic === "inventory.failed") {
-            const inventoryData: InventoryEvent = JSON.parse(raw);
-            await this.handleInventoryFailed(inventoryData);
-          }
-          if (topic === "payment.refunded") {
-            const inventoryData: InventoryEvent = JSON.parse(raw);
-            await this.handlePaymentRefunded(inventoryData);
+            if (eventType === "failed") {
+              await this.handleInventoryFailed(event);
+            }
           }
         } catch (error) {
           this.logger.error("Failed to process event", error);
@@ -151,7 +151,8 @@ export class OrderEventsConsumer implements OnModuleInit {
     // mark processed BEFORE emitting (important)
     await this.processedRepo.save({ eventId });
 
-    await this.kafkaService.sendEvent("order.confirmed", {
+    await this.kafkaService.sendEvent("order", {
+      type: "confirmed",
       orderId: data.orderId,
     });
 
@@ -174,7 +175,8 @@ export class OrderEventsConsumer implements OnModuleInit {
     // mark processed BEFORE emitting (important)
     await this.processedRepo.save({ eventId });
 
-    await this.kafkaService.sendEvent("payment.refund", {
+    await this.kafkaService.sendEvent("payment", {
+      type: "refund",
       orderId: data.orderId,
     });
   }
@@ -198,7 +200,8 @@ export class OrderEventsConsumer implements OnModuleInit {
     // mark processed BEFORE emitting (important)
     await this.processedRepo.save({ eventId });
 
-    await this.kafkaService.sendEvent("order.cancelled", {
+    await this.kafkaService.sendEvent("order", {
+      type: "cancelled",
       orderId: data.orderId,
     });
 

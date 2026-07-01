@@ -16,15 +16,19 @@ export class DLQConsumer implements OnModuleInit {
     await this.consumer.connect();
 
     await this.consumer.subscribe({
-      topic: "payment.failed",
+      topic: "payment",
     });
 
-    this.logger.log("💀 Listening to DLQ (payment.failed)...");
+    this.logger.log("💀 Listening to DLQ (payment failed events)...");
 
     await this.consumer.run({
       eachMessage: async ({ message }) => {
         const raw = message.value?.toString() || "{}";
-        const data = JSON.parse(raw);
+        const event: any = JSON.parse(raw);
+
+        if (event.type !== "failed") {
+          return;
+        }
 
         this.logger.warn(`💀 DLQ event received: ${raw}`);
 
