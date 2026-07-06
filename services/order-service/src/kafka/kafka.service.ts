@@ -15,7 +15,10 @@ export class KafkaService implements OnModuleInit {
     console.log("Kafka Producer Connected");
   }
 
-  async sendEvent(topic: string, message: any) {
+  async sendEvent<TPayload extends Record<string, unknown>>(
+    topic: string,
+    message: TPayload,
+  ) {
     await this.producer.send({
       topic,
       messages: [{ value: JSON.stringify(message) }],

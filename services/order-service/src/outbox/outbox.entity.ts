@@ -14,7 +14,7 @@ export class OutboxEvent {
   topic!: string;
 
   @Column("json")
-  payload: any;
+  payload!: Record<string, unknown>;
 
   @Column({ default: false })
   processed!: boolean;

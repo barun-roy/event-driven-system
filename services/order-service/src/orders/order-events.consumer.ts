@@ -6,9 +6,17 @@ import { Order } from "./orders.entity";
 import { ProcessedEvent } from "../processed-events/processed-event.entity";
 import { KafkaService } from "../kafka/kafka.service";
 
+interface OrderEventEnvelope {
+  type?: string;
+  orderId?: string;
+  productId?: string;
+  quantity?: number;
+  status?: "SUCCESS" | "FAILED";
+}
+
 interface PaymentEvent {
   orderId: string;
-  status: "SUCCESS" | "FAILED";
+  status?: "SUCCESS" | "FAILED";
 }
 
 interface InventoryEvent {
@@ -16,6 +24,8 @@ interface InventoryEvent {
   productId?: string;
   quantity?: number;
 }
+
+type OrderStatus = "CREATED" | "PAYMENT_COMPLETED" | "COMPLETED" | "FAILED";
 
 @Injectable()
 export class OrderEventsConsumer implements OnModuleInit {
@@ -52,32 +62,39 @@ export class OrderEventsConsumer implements OnModuleInit {
       eachMessage: async ({ topic, message }) => {
         try {
           const raw = message.value?.toString() || "{}";
-          const event: any = JSON.parse(raw);
+          const event = JSON.parse(raw) as OrderEventEnvelope;
           const eventType = event.type;
 
           this.logger.log(`Received ${topic}:${eventType}: ${raw}`);
 
           if (topic === "payment") {
-            if (eventType === "success") {
-              await this.updateOrderStatus(event, "PAYMENT_COMPLETED");
+            if (eventType === "success" && event.orderId) {
+              await this.updateOrderStatus(event.orderId, "PAYMENT_COMPLETED");
             }
 
-            if (eventType === "failed") {
-              await this.updateOrderStatus(event, "FAILED");
+            if (eventType === "failed" && event.orderId) {
+              await this.updateOrderStatus(event.orderId, "FAILED");
             }
 
-            if (eventType === "refunded") {
-              await this.handlePaymentRefunded(event);
+            if (eventType === "refunded" && event.orderId) {
+              await this.handlePaymentRefunded({ orderId: event.orderId });
             }
           }
 
           if (topic === "inventory") {
-            if (eventType === "updated") {
-              await this.handleInventoryUpdated(event);
+            if (eventType === "updated" && event.orderId) {
+              await this.handleInventoryUpdated({
+                orderId: event.orderId,
+                productId: event.productId,
+                quantity: event.quantity,
+              });
             }
 
-            if (eventType === "failed") {
-              await this.handleInventoryFailed(event);
+            if (eventType === "failed" && event.orderId) {
+              await this.handleInventoryFailed({
+                orderId: event.orderId,
+                productId: event.productId,
+              });
             }
           }
         } catch (error) {
@@ -87,11 +104,7 @@ export class OrderEventsConsumer implements OnModuleInit {
     });
   }
 
-  async updateOrderStatus(
-    event: PaymentEvent,
-    status: "CREATED" | "PAYMENT_COMPLETED" | "COMPLETED" | "FAILED",
-  ) {
-    const { orderId } = event;
+  async updateOrderStatus(orderId: string, status: OrderStatus) {
 
     const eventId = `${orderId}-${status}`;
 

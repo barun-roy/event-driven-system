@@ -1,4 +1,4 @@
-import { Body, Controller, Post } from "@nestjs/common";
+import { Body, Controller, Get, Post } from "@nestjs/common";
 import { InventoryService } from "./inventory.service";
 import { CreateInventoryDto } from "./dto/inventory.dto";
 
@@ -12,5 +12,13 @@ export class InventoryController {
     const result = await this.inventoryService.addInventory(body);
     console.log("inventory created: ", result);
     return result;
+  }
+
+  @Get()
+  async getInventory() {
+    console.log('GET /inventory')
+    const result = await this.inventoryService.getInventory()
+    console.log('inventory list', result)
+    return result
   }
 }

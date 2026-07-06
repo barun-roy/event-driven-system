@@ -40,7 +40,7 @@ export class InventoryService {
 
   async addInventory(inventory: CreateInventoryDto) {
     try {
-      console.log('inventory------->',inventory)
+      // console.log('inventory------->',inventory)
       //create inventory
       const newInventory = this.inventoryRepo.create({
         ...inventory,
@@ -50,6 +50,16 @@ export class InventoryService {
       return savedInventory;
     } catch (error) {
       console.log("inventory error", error);
+      throw new Error("Something went wrong when adding new inventory");
+    }
+  }
+
+  async getInventory() {
+    try {
+      const inventoryList = await this.inventoryRepo.find();
+      return inventoryList;
+    } catch (error) {
+      console.log("inventory fetch error", error);
       throw new Error("Something went wrong when adding new inventory");
     }
   }

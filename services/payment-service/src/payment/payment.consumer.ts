@@ -31,7 +31,7 @@ export class PaymentConsumer implements OnModuleInit {
 
     await consumer.subscribe({
       topic: "order",
-      fromBeginning: true,
+      fromBeginning: false,
     });
     await consumer.subscribe({ topic: "payment" });
 

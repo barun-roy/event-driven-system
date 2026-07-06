@@ -6,9 +6,16 @@ type NotificationEvent = {
   orderId: string;
 };
 
+export function getNotificationEventKey(topic: string, event: any): string {
+  const orderId = event?.orderId ?? event?.order?.id ?? "unknown";
+  const eventType = event?.type ?? "unknown";
+  return `${topic}:${eventType}:${orderId}`;
+}
+
 @Injectable()
 export class NotificationConsumer implements OnModuleInit {
   private readonly logger = new Logger(NotificationConsumer.name);
+  private readonly processedNotifications = new Set<string>();
 
   private kafka = new Kafka({
     clientId: "notification-service",
@@ -33,41 +40,54 @@ export class NotificationConsumer implements OnModuleInit {
       eachMessage: async ({ topic, message }) => {
         const raw = message.value?.toString() || "{}";
         const event: any = JSON.parse(raw);
+        const eventKey = getNotificationEventKey(topic, event);
 
-        if (topic === "payment") {
-          if (event.type === "success") {
-            await this.emailService.sendEmail(
-              "boron.roy@gmail.com",
-              "Payment Successful",
-              `Payment for order ${event.orderId} completed successfully`,
-            );
-          }
-
-          if (event.type === "failed") {
-            await this.emailService.sendEmail(
-              "boron.roy@gmail.com",
-              "Payment Failed",
-              `Payment for order ${event.orderId} failed`,
-            );
-          }
+        if (this.processedNotifications.has(eventKey)) {
+          this.logger.warn(`Skipping duplicate notification event: ${eventKey}`);
+          return;
         }
 
-        if (topic === "order") {
-          if (event.type === "confirmed") {
-            await this.emailService.sendEmail(
-              "boron.roy@gmail.com",
-              "Order Confirmed",
-              `Your order ${event.orderId} is confirmed!`,
-            );
+        this.processedNotifications.add(eventKey);
+
+        try {
+          if (topic === "payment") {
+            if (event.type === "success") {
+              await this.emailService.sendEmail(
+                "boron.roy@gmail.com",
+                "Payment Received",
+                `Payment for order ${event.orderId} has been processed. We will notify you when the order is confirmed or cancelled.`,
+              );
+            }
+
+            if (event.type === "failed") {
+              await this.emailService.sendEmail(
+                "boron.roy@gmail.com",
+                "Payment Failed",
+                `Payment for order ${event.orderId} failed`,
+              );
+            }
           }
 
-          if (event.type === "cancelled") {
-            await this.emailService.sendEmail(
-              "boron.roy@gmail.com",
-              "Order Cancelled",
-              `Order ${event.orderId} was cancelled and refunded`,
-            );
+          if (topic === "order") {
+            if (event.type === "confirmed") {
+              await this.emailService.sendEmail(
+                "boron.roy@gmail.com",
+                "Order Confirmed",
+                `Your order ${event.orderId} is confirmed!`,
+              );
+            }
+
+            if (event.type === "cancelled") {
+              await this.emailService.sendEmail(
+                "boron.roy@gmail.com",
+                "Order Cancelled",
+                `Order ${event.orderId} was cancelled and refunded`,
+              );
+            }
           }
+        } catch (error) {
+          this.processedNotifications.delete(eventKey);
+          throw error;
         }
       },
     });

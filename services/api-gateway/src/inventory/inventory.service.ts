@@ -11,4 +11,9 @@ export class InventoryService {
 
     return response.data;
   }
+
+  async getInventory() {
+    const response = await axios.get("http://inventory-service:3002/inventory");
+    return response.data;
+  }
 }

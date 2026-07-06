@@ -1,6 +1,11 @@
 import { Injectable, OnModuleInit, Logger } from "@nestjs/common";
 import { Kafka } from "kafkajs";
 
+interface DLQEvent {
+  type?: string;
+  orderId?: string;
+}
+
 @Injectable()
 export class DLQConsumer implements OnModuleInit {
   private readonly logger = new Logger(DLQConsumer.name);
@@ -24,7 +29,7 @@ export class DLQConsumer implements OnModuleInit {
     await this.consumer.run({
       eachMessage: async ({ message }) => {
         const raw = message.value?.toString() || "{}";
-        const event: any = JSON.parse(raw);
+        const event = JSON.parse(raw) as DLQEvent;
 
         if (event.type !== "failed") {
           return;
